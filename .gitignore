@@ -1,0 +1,9 @@
+# Local credentials, diagnostic captures, and editor artifacts
+campus-login.conf
+config.json
+credentials.xml
+*.local
+router-debug/
+records/
+*.log
+.DS_Store

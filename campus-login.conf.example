@@ -1,0 +1,5 @@
+# Copy to /etc/campus-login.conf on the router and restrict permissions to 600.
+# This file is sourced as shell code. Keep values quoted and use trusted input.
+USER_ID='YOUR_ACCOUNT'
+PASSWORD_CIPHER='YOUR_ENCRYPTED_PASSWORD'
+MAC_TOKEN='YOUR_PORTAL_MAC_TOKEN'
