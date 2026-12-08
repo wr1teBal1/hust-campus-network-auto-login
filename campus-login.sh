@@ -29,36 +29,31 @@ urlencode() {
     lua -e 'local s=io.read("*a"); io.write((s:gsub("([^%w%-%_%.%~])",function(c) return string.format("%%%02X",string.byte(c)) end)))'
 }
 
-if ! curl --noproxy '*' -4 -sS --max-time 10 -o "$tempdir/probe" \
-    -w '%{http_code}\n%{redirect_url}\n' \
-    'http://connectivitycheck.gstatic.com/generate_204' > "$tempdir/probe-info" \
-    2> "$tempdir/probe-error"; then
-    log "Connectivity probe failed; no login attempted"
-    exit 0
-fi
-status=$(sed -n '1p' "$tempdir/probe-info")
-redirect=$(sed -n '2p' "$tempdir/probe-info")
-
-# The campus portal answers with an HTTP 200 document whose body is a
-# JavaScript redirect instead of an HTTP 302 + Location header.  In that
-# case %{redirect_url} is empty and the portal URL must be taken from the
-# response body.
-if [ -z "$redirect" ] && [ "$status" = 200 ]; then
-    redirect=$(sed -n "s/.*location\.href='\(http[^']*\)'.*/\1/p" "$tempdir/probe" | head -n 1)
-    if [ -z "$redirect" ]; then
-        redirect=$(sed -n 's/.*location\.href="\(http[^"]*\)".*/\1/p' "$tempdir/probe" | head -n 1)
+redirect=
+for probe_ip in 223.5.5.5 119.29.29.29; do
+    if ! curl --noproxy '*' -4 -sS --connect-timeout 4 --max-time 8 -o "$tempdir/probe" \
+        -w '%{http_code}\n%{redirect_url}\n' \
+        "http://$probe_ip/" > "$tempdir/probe-info" 2> "$tempdir/probe-error"; then
+        log "Direct connectivity probe failed for $probe_ip"
+        continue
     fi
-    [ -n "$redirect" ] && log "Connectivity probe got in-page portal redirect (HTTP $status)"
-fi
+    status=$(sed -n '1p' "$tempdir/probe-info")
+    redirect=$(sed -n '2p' "$tempdir/probe-info")
 
-case "$redirect" in
-    "http://$PORTAL/eportal/index.jsp?"*) ;;
-    "")
-        [ "$status" = 204 ] || log "Connectivity probe returned HTTP $status without a portal redirect"
-        exit 0
-        ;;
-    *) log "Connectivity probe returned an unexpected redirect (HTTP $status)"; exit 0 ;;
-esac
+    if [ -z "$redirect" ] && [ "$status" = 200 ]; then
+        redirect=$(sed -n "s/.*location\.href='\(http[^']*\)'.*/\1/p" "$tempdir/probe" | head -n 1)
+        if [ -z "$redirect" ]; then
+            redirect=$(sed -n 's/.*location\.href="\(http[^"]*\)".*/\1/p' "$tempdir/probe" | head -n 1)
+        fi
+    fi
+    case "$redirect" in
+        "http://$PORTAL/eportal/index.jsp?"*) break ;;
+        "") [ "$status" = 404 ] && exit 0 ;;
+    esac
+    log "Direct connectivity probe returned unexpected HTTP $status; trying next endpoint"
+    redirect=
+done
+[ -n "$redirect" ] || { log "Direct connectivity probes failed; no login attempted"; exit 1; }
 
 query=${redirect#*\?}
 mac=$(printf '%s' "$query" | tr '&' '\n' | sed -n 's/^mac=//p' | head -n 1)

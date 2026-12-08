@@ -8,7 +8,8 @@
 
 ## 工作方式
 
-- 通过 Google 的 `generate_204` 地址探测联网状态，返回 204 时不登录。
+- 依次直连 `223.5.5.5` 和备用地址 `119.29.29.29`，不依赖 DNS 或代理；探测返回 HTTP 404 时视为在线，不重复登录。
+- 探测失败或返回意外响应时尝试备用地址；两个地址都无法确认状态时不提交登录请求。
 - 识别认证服务器的 302 跳转，或 HTTP 200 页面中的 `location.href` 跳转。
 - 核对跳转地址中的 `mac` 参数与配置值，仅一致时提交登录请求。
 - 保留认证页面所需的 `queryString` 双重 URL 编码。
@@ -40,7 +41,7 @@
 
 1. 将 `campus-login.sh` 放到路由器 `/usr/bin/campus-login`，赋予执行权限：`chmod 755 /usr/bin/campus-login`。
 2. 以示例为参考，在路由器创建 `/etc/campus-login.conf`，填入自己的 `USER_ID`、`PASSWORD_CIPHER` 和 `MAC_TOKEN`，然后执行 `chmod 600 /etc/campus-login.conf`。配置文件会作为 shell 脚本读取，请只使用可信内容。
-3. 在 `/etc/crontabs/root` 添加以下任务，并重启 cron：`/etc/init.d/cron restart`。
+3. 确保路由器时间已同步，时区与当地时间一致；中国大陆可使用 `CST-8`。在 `/etc/crontabs/root` 添加以下任务，并重启 cron：`/etc/init.d/cron restart`。
 
 ```cron
 */2 7-23 * * * /usr/bin/campus-login
@@ -66,4 +67,4 @@ logread | grep campus-login
 sh campus-login-test.sh ./campus-login.sh
 ```
 
-模拟测试覆盖在线、夜间、JS 跳转、302 跳转和 MAC 不匹配等情况。真实自动重连仍需在授权的校园网环境中断开认证后测试，并检查日志。
+模拟测试覆盖在线、夜间、备用探测、探测均失败、JS 跳转、302 跳转和 MAC 不匹配等情况。实际使用时可检查系统日志，确认认证服务器报告登录成功。

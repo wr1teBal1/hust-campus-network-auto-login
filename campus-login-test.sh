@@ -32,10 +32,15 @@ for a in "$@"; do
     prev="$a"
 done
 case " $* " in
-    *generate_204*)
+    *223.5.5.5*|*119.29.29.29*)
         echo probe >> "$TEST_DIR/calls"
         case "${TEST_MODE:-online}" in
-            online) printf '204\n\n' ;;
+            online) printf '404\n\n' ;;
+            retry)
+                case " $* " in *223.5.5.5*) exit 7 ;; esac
+                printf '404\n\n'
+                ;;
+            failed) exit 7 ;;
             portal302)
                 printf '302\nhttp://172.18.18.61:8080/eportal/index.jsp?wlanuserip=x&wlanacname=y&mac=%s\n' "${TEST_MAC:-abc}"
                 ;;
@@ -94,7 +99,7 @@ TEST_HOUR=07 TEST_MODE=portal302 "$d/tested" --locked
 
 # 5. HTTP 200 page without a portal redirect: no login.
 rm -f "$d/calls"
-TEST_HOUR=07 TEST_MODE=portal200-other "$d/tested" --locked
+if TEST_HOUR=07 TEST_MODE=portal200-other "$d/tested" --locked; then exit 1; fi
 ! grep -q '^login$' "$d/calls"
 
 # 6. MAC token changed: abort before submitting credentials.
@@ -102,4 +107,16 @@ rm -f "$d/calls"
 TEST_HOUR=23 TEST_MODE=portal302 TEST_MAC=changed "$d/tested" --locked || true
 ! grep -q '^login$' "$d/calls"
 
-echo "Time window, online no-op, JS-redirect login, 302 login and MAC-token guard passed."
+# 7. A failed primary probe falls back to the second endpoint.
+rm -f "$d/calls"
+TEST_HOUR=07 TEST_MODE=retry "$d/tested" --locked
+[ "$(grep -c '^probe$' "$d/calls")" = 2 ]
+! grep -q '^login$' "$d/calls"
+
+# 8. Two failed probes must never submit login credentials.
+rm -f "$d/calls"
+if TEST_HOUR=07 TEST_MODE=failed "$d/tested" --locked; then exit 1; fi
+[ "$(grep -c '^probe$' "$d/calls")" = 2 ]
+! grep -q '^login$' "$d/calls"
+
+echo "Time window, direct probes, fallback, portal redirects and MAC guard passed."
